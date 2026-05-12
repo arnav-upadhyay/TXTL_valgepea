@@ -110,21 +110,39 @@ function rhs_metabolites!(du, u, p)
 		q_RBS = 0.0
 	else
 		sum_RIB12 = sum(@view(c_RIB[1:12]))
-		# MATLAB-aligned q_RBS (MOD_met_rhs.m:41).  In MATLAB:
-		#     sum(c.(RIB)(1:12) + c.(S70))
-		# the inner expression broadcasts the SCALAR S70 across the 12-vector RIB(1:12),
-		# producing a 12-vector with each element = RIB[i] + S70.  sum() of that is
-		# sum(RIB[1:12]) + 12·S70  — i.e. S70 enters with a factor 12, not 1.
-		# Julia's preintegration RHS (functions.jl:787) already does this via
-		# `sum(c_RIB[1:12] .+ S70)`, but the main RHS was using just `+ S70`.
-		# That mismatch left Julia's main solve with a much weaker self-limiting
-		# feedback on initiation than MATLAB, producing higher initiation flux and
-		# the corresponding bootstrap stiffness that hangs FBDF at α_PTC = 0.
-		# α_PTC kept here (default 0.0) for ablation control; turn back on for
-		# damping if needed.
-		α_PTC = 0.00
-		PTC_eff = α_PTC * max(PTC, 0.0)
-		q_RBS = clamp(1.0 - (sum_RIB12 + 12.0*S70 + PTC_eff) / (RNA + sum_RIB12), 0.0, 1.0)
+		# ----------------------------------------------------------------------
+		# Soft-saturating RBS occupancy (TASEP / Hill form).
+		#
+		# Physical picture: each mRNA has ONE RBS at the 5' end.  A ribosome
+		# occupies the first ~30 codons (footprint), so AT MOST one ribosome
+		# can sit in the codons-1..12 RBS-shadow window per mRNA.  In other
+		# words, the carrying capacity of the 12-codon window per mRNA is
+		# N_RBS_max ≈ 1.
+		#
+		# Old MATLAB form  q_RBS = 1 - sum_RIB12 / (RNA + sum_RIB12)
+		# (and its 12·S70 variant) hard-clamps to 0 as soon as
+		# sum_RIB12 ≫ RNA.  In vivo the polysome easily piles past one
+		# ribosome per mRNA in the shadow window during transients, the clamp
+		# slams V_init to zero, mass balance breaks (V_term ≫ V_init), the
+		# Jacobian becomes non-smooth, and the solver oscillates / never
+		# reaches steady state.
+		#
+		# Soft form:
+		#     q_RBS = RNA / (RNA + sum_RIB12 / N_RBS_max)
+		#
+		# Properties:
+		#   • Monotone, smooth, never exactly zero (no Jacobian cliff).
+		#   • Linear regime sum_RIB12 ≪ RNA → q_RBS ≈ 1   (free RBS).
+		#   • Saturating regime sum_RIB12 ≫ RNA → q_RBS → RNA · N_RBS_max
+		#     / sum_RIB12  (initiation throttled, not killed).
+		#   • Same TASEP-style assumption used by Shaw et al. (2003) and
+		#     Ciandrini et al. (2013) for ribosome-density saturation.
+		#
+		# This is the structural fix; V_IN_70SIC_scale is recalibrated in the
+		# notebook to compensate for the now-non-zero q_RBS at large polysome.
+		# ----------------------------------------------------------------------
+		N_RBS_max = 0.05
+		q_RBS = RNA / (RNA + sum_RIB12 / N_RBS_max)
 	end
 
 
