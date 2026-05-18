@@ -2223,7 +2223,14 @@ function call_model(sequence_file, heterologous_genes, num_background_genes;
 	# Elongation factor balance 
 	EF_balance!(tags_pre, y0, y_steady_state)
 
-	print_ef_pool_literature_audit(y_steady_state, initial_concentrations, p_met, idx)
+	# Per-(gene, µ) EF-pool literature audit produces ~13 lines per call. Inside the
+	# mass-balance loop (100 genes × 5 µ = 500 calls) this dwarfs the actual
+	# integration time AND hangs the Jupyter renderer at >500 KB output. Off by
+	# default; set `ENV["TXTL_VERBOSE_EF"] = "1"` before re-running cell 6 to
+	# restore the audit for one-off diagnostics. See CHANGELOG 2026-05-15.
+	if get(ENV, "TXTL_VERBOSE_EF", "0") == "1"
+		print_ef_pool_literature_audit(y_steady_state, initial_concentrations, p_met, idx)
+	end
 
 	# Build states vector for multiple sequences 
 	y0_all = combined_states_vector(tags_pre, y_steady_state, seqs, seq_names)
