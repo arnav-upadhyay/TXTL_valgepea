@@ -2101,7 +2101,8 @@ function call_model(sequence_file, heterologous_genes, num_background_genes;
                     return_sol = false,
                     spindler_tx = false,
                     static_EFs = false,
-                    spindler_75pct = false)
+                    spindler_75pct = false,
+                    t_end::Float64 = 100.0)
 
 	include("parameters.jl")
 	
@@ -2304,7 +2305,7 @@ function call_model(sequence_file, heterologous_genes, num_background_genes;
 	mass_diag_all[conserved] .= 0.0
 	M = Diagonal(mass_diag_all)  # Much more memory-efficient: O(n) instead of O(n²)
 
-	tspan 	= (0.0, 100.0) ## Define time span for the simulation (extended 150→300 to confirm V_term plateau for K_deg validity)
+	tspan 	= (0.0, t_end) ## Define time span for the simulation (default 100.0 min)
 
 	p       = generate_p(local_tags_list)
 

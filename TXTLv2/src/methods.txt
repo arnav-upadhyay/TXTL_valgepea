@@ -1,0 +1,37 @@
+Translation model
+Absolute translation rates were computed with a mechanistic, codon-resolved model of the E. coli translation cycle, ported to Julia from the MATLAB implementation of Spindler et al. (DOI: 10.1021/acssynbio.4c00578). The model represents initiation (30S/50S assembly on the ribosome-binding site via a 70S initiation complex, PIC → 70S·IC), TASEP-style codon-by-codon elongation with EF-Tu ternary-complex delivery and EF-G translocation, and termination/ribosome recycling as a system of ordinary differential equations. For each gene the coding sequence is read from a genome FASTA, mapped to codon-specific elongation rates, and integrated to steady state. Non-negativity guards on all chemical species and DAE mass-conservation fixes for the EF-Tu/EF-G pools were applied to ensure numerical stability at high gene load.
+
+Experimental reference data
+Growth-rate–resolved transcriptome and proteome data were taken from Valgepea et al. (2013, Mol. BioSyst. 9:2344), comprising steady-state chemostat measurements at five dilution rates µ ∈ {0.10, 0.21, 0.31, 0.40, 0.48} hr⁻¹. Per-gene mRNA and protein abundances (molecules fL⁻¹) were converted to molar concentrations using the relation below, with Avogadro's number Nₐ = 6.022×10²³.
+c\,\left[\mu M\right]=n\,\left[{\text{molecules\ fL}}^{-1}\right]\times \frac{{10}^{15}}{N_{A}}\times {10}^{6}                                                (1)
+
+This yields, per gene (g) and condition (i), the measured protein concentration Cp, i and the mRNA concentration used as model input.
+
+Per-gene translation-initiation efficiency
+Gene-specific initiation strength was encoded as a dimensionless RBS factor ρg multiplying the global initiation flux scale. Three interchangeable sources were implemented: (i) direct ribosome-density measurements from Li et al. (2014, Cell 157:624), anchored to ftsZ = 1.0; (ii) thermodynamic 5′-UTR + start-codon predictions from OSTIR, per-COG-class α-calibrated against the Li anchors; and (iii) a hybrid that prefers Li measurements where available and falls back to the calibrated OSTIR value otherwise. Genes absent from Li (2014) but present in the panel received literature-based manual overrides (tufA = 3.5, katE = 1.5). The results reported here use the Li-2014 source.
+
+mRNA steady state and growth-rate coupling
+mRNA concentration was set by a kinetic transcription balance, dr/dt = VTC − Vdeg·r, giving the steady state:
+r_{ss}=\frac{V_{TC}}{V_{\text{deg}}}                                                                                                  (2)
+The transcription scale VTC(µ) combined Cooper–Helmstetter gene-dosage and Klumpp–Hwa per-copy activity, anchored at µref = 0.10 hr⁻¹:
+V_{TC}\left(\mu \right)=V_{TC}^{0}\cdot \frac{N_{CH}\left(\mu \right)}{N_{CH}\left({\mu }_{\text{ref}}\right)}\cdot {\alpha }_{KH}\left(\mu \right)                                                               (3)
+N_{CH}\left(\mu \right)=2^{\frac{\left[C\left(1-p\right)+D\right]\,\mu /60}{\ln{2}}}                                                                            (4)
+with VTC⁰ = 11.0, replication/segregation times C = 40 min, D = 20 min, and mid-chromosome position p = 0.5. The Klumpp–Hwa factor αKH(µ) was assigned per gene as either flat (αKH = 1; housekeeping/stress/TCA promoters) or linear (αKH = µ/µref; ribosomal, translation-factor, membrane, and growth-coupled promoters), classified from the empirical Valgepea ratio r = mRNA (0.48)/mRNA (0.10).
+
+Steady-state integration and flux extraction
+For each (gene, µ) pair the full ODE system was integrated with the gene's RBS-scaled initiation flux (V_IN_70SIC_scale = 0.13 × ρg) and the µ-dependent transcription scale, under a 30 s per-solve timeout and tolerances reltol = 10⁻⁷, abstol = 10⁻⁵. Steady-state fluxes were sampled at t = 100 min. The translation (protein-synthesis) rate was taken as the termination flux, i.e. the rate of completed-protein release, converted from µM min⁻¹ to µM hr⁻¹:
+V_{TL,i}\equiv {\left.\frac{d\left[\text{PRT}\right]}{dt}\right|}_{ss}\times 60\quad \left[\mu M\,{\text{hr}}^{-1}\right]                                                             (5)
+
+Per-condition apparent degradation rate
+In a chemostat at balanced exponential growth, protein concentration obeys:
+\frac{dC_{p}}{dt}=V_{TL}-K_{\text{deg}}\,C_{p}-\mu \,C_{p}                                                                        (6)
+where the −µCp term is growth dilution and Kdeg is proteolysis. At steady state (dCp/dt = 0):
+V_{TL}=C_{p}\,\left(K_{\text{deg}}+\mu \right)\; \implies \; K_{\text{deg}}=\frac{V_{TL}}{C_{p}}-\mu                                                     (7)
+Evaluated independently at each condition this gives a per-µ apparent rate, retained as a transparency diagnostic:
+K_{\text{deg},i}=\frac{V_{TL,i}}{C_{p,i}}-{\mu }_{i}                                                                                      (8)
+
+Single degradation rate per gene (Cp²-weighted, K_A2)
+Because Kdeg is a property of the protein–protease pair and cannot depend on the imposed growth rate, a single value per gene was obtained by fitting the five conditions simultaneously to VTL,i = Cp,I (Kdeg + µi) by ordinary least squares. Minimising the objective below
+\min_{K}{\; }\sum_{i=1}^{n} {\left[V_{TL,i}-C_{p,i}\,\left(K+{\mu }_{i}\right)\right]}^{2}                                                               (9)
+yields the closed-form, Cp²-weighted estimator:
+K_{A2}=\frac{\sum_{i} C_{p,i}\,V_{TL,i}-\sum_{i} C_{p,i}^{2}\,{\mu }_{i}}{\sum_{i} C_{p,i}^{2}}                                                                            (10)
